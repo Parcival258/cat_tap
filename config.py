@@ -10,6 +10,7 @@ CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
 
 VALID_THEMES = ("classic", "dark_gamer", "pastel", "cyber")
 VALID_ACCESSORIES = ("none", "headphones", "cap", "bowtie", "glasses")
+VALID_SOUND_PROFILES = ("iphone", "mechanical")
 VALID_COATS = (
     "tuxedo",
     "orange_tabby",
@@ -49,6 +50,7 @@ class OverlayConfig:
     accessory: str = "none"
     cat_coat: str = "black"
     sound_enabled: bool = True
+    sound_profile: str = "iphone"
     mouse_sensitivity: float = 1.0
     privacy_mode: bool = False
     green_screen: bool = False
@@ -84,6 +86,8 @@ def load_config(path: Path = CONFIG_PATH) -> OverlayConfig:
         cfg.cat_coat = _LEGACY_COAT_MAP.get(cfg.cat_coat, cfg.cat_coat)
         if cfg.cat_coat not in VALID_COATS:
             cfg.cat_coat = "black"
+        if cfg.sound_profile not in VALID_SOUND_PROFILES:
+            cfg.sound_profile = "iphone"
         return cfg
     except (OSError, ValueError, TypeError):
         return OverlayConfig()

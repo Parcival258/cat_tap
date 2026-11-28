@@ -28,4 +28,4 @@ Haz doble clic en `Iniciar Gato.bat` o ejecuta desde PowerShell:
   - **Tema del teclado**: Clásico Blanco/Naranja, Negro/Rojo Gamer, Pastel Rosa/Menta, Morado Synthwave.
   - **Accesorio**: Ninguno, Audífonos gamer, Gorrito tejido, Corbatín rojo, Lentes dorados.
   - **Tamaño y Opacidad**: 75%–160% y 50%–100%.
-  - **Sensibilidad del mouse**, **Sonido suave**, **Tecla flotante**, **Fondo verde para OBS/Stream**.
+  - **Sensibilidad del mouse**, **Sonido (Teclado iPhone iOS reciente / Mecánico suave)**, **Tecla flotante**, **Fondo verde para OBS/Stream**.

@@ -52,7 +52,7 @@ class CatOverlayWindow(QWidget):
             mouse_sensitivity=cfg.clamped_sensitivity(),
             privacy_mode=cfg.privacy_mode,
         )
-        self.sound = SoundPlayer(enabled=cfg.sound_enabled)
+        self.sound = SoundPlayer(enabled=cfg.sound_enabled, profile=cfg.sound_profile)
         self._drag_offset: QPoint | None = None
         self._press_origin: QPoint | None = None
         self._holding_head = False
@@ -233,7 +233,18 @@ class CatOverlayWindow(QWidget):
 
         menu.addSeparator()
 
-        sound_act = QAction("Sonido suave al teclear y clic", menu, checkable=True)
+        self._add_choice_submenu(
+            menu,
+            "Tipo de sonido",
+            (
+                ("Teclado iPhone (iOS reciente)", "iphone"),
+                ("Mecánico suave", "mechanical"),
+            ),
+            self.cfg.sound_profile,
+            self._set_sound_profile,
+        )
+
+        sound_act = QAction("Sonido al teclear y clic", menu, checkable=True)
         sound_act.setChecked(self.cfg.sound_enabled)
         sound_act.toggled.connect(self._toggle_sound)
         menu.addAction(sound_act)
@@ -310,6 +321,12 @@ class CatOverlayWindow(QWidget):
     def _set_sensitivity(self, value: object) -> None:
         self.cfg.mouse_sensitivity = float(value)
         self.state.mouse_sensitivity = self.cfg.clamped_sensitivity()
+        save_config(self.cfg)
+        self.tray.setContextMenu(self._build_menu())
+
+    def _set_sound_profile(self, value: object) -> None:
+        self.cfg.sound_profile = str(value)
+        self.sound.profile = self.cfg.sound_profile
         save_config(self.cfg)
         self.tray.setContextMenu(self._build_menu())
 
@@ -400,6 +417,7 @@ class CatOverlayWindow(QWidget):
 
     def _quit_app(self) -> None:
         self.input_bridge.stop()
+        self.sound.close()
         self.tray.hide()
         QApplication.quit()
 
@@ -467,6 +485,7 @@ class CatOverlayWindow(QWidget):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self.input_bridge.stop()
+        self.sound.close()
         super().closeEvent(event)
 
 

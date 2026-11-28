@@ -8,11 +8,27 @@ from pathlib import Path
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 
 from cat_renderer import BASE_HEIGHT, BASE_WIDTH, render_cat_scene
-from config import VALID_ACCESSORIES, VALID_COATS, VALID_THEMES, OverlayConfig, load_config, save_config
+from config import (
+    VALID_ACCESSORIES,
+    VALID_COATS,
+    VALID_SOUND_PROFILES,
+    VALID_THEMES,
+    OverlayConfig,
+    load_config,
+    save_config,
+)
 from input_listener import GlobalInputBridge
 from key_mapping import POLLABLE_VKS, resolve_key, resolve_vk
 from pet_state import PetState
-from sound_fx import SoundPlayer, synthesize_key_thock, synthesize_mouse_click
+from sound_fx import (
+    SoundPlayer,
+    synthesize_iphone_click,
+    synthesize_iphone_delete,
+    synthesize_iphone_modifier,
+    synthesize_iphone_mouse_tap,
+    synthesize_key_thock,
+    synthesize_mouse_click,
+)
 
 
 @dataclass
@@ -112,6 +128,7 @@ def test_config_roundtrip_and_validation(tmp_path: Path) -> None:
         accessory="headphones",
         cat_coat="siamese",
         sound_enabled=False,
+        sound_profile="mechanical",
         mouse_sensitivity=1.6,
         privacy_mode=True,
         green_screen=True,
@@ -121,6 +138,7 @@ def test_config_roundtrip_and_validation(tmp_path: Path) -> None:
     loaded = load_config(cfg_path)
     assert loaded.cat_coat == "siamese"
     assert loaded.opacity == 0.85
+    assert loaded.sound_profile == "mechanical"
     assert loaded.privacy_mode is True
     assert loaded.green_screen is True
 
@@ -128,28 +146,99 @@ def test_config_roundtrip_and_validation(tmp_path: Path) -> None:
     migrated = load_config(cfg_path)
     assert migrated.cat_coat == "orange_tabby"
     assert migrated.opacity == 0.3
+    assert migrated.sound_profile == "iphone"
 
-    cfg_path.write_text('{"cat_coat": "dragon", "opacity": 0.01}', encoding="utf-8")
+    cfg_path.write_text(
+        '{"cat_coat": "dragon", "opacity": 0.01, "sound_profile": "typewriter"}',
+        encoding="utf-8",
+    )
     sanitized = load_config(cfg_path)
     assert sanitized.cat_coat == "black"
     assert sanitized.opacity == 0.3
+    assert sanitized.sound_profile == "iphone"
 
     cfg_path.write_text("{broken json", encoding="utf-8")
     assert load_config(cfg_path) == OverlayConfig()
 
 
 def test_sound_fx_generates_and_caches_wavs(tmp_path: Path) -> None:
-    thock = synthesize_key_thock()
-    click = synthesize_mouse_click()
-    assert thock[:4] == b"RIFF"
-    assert click[:4] == b"RIFF"
+    for wav_bytes in (
+        synthesize_key_thock(),
+        synthesize_mouse_click(),
+        synthesize_iphone_click(),
+        synthesize_iphone_delete(),
+        synthesize_iphone_modifier(),
+        synthesize_iphone_mouse_tap(),
+    ):
+        assert wav_bytes[:4] == b"RIFF"
 
-    player = SoundPlayer(enabled=True, cache_dir=tmp_path)
-    assert (tmp_path / "key_soft.wav").exists()
-    assert (tmp_path / "key_deep.wav").exists()
-    assert (tmp_path / "mouse_click.wav").exists()
+    assert "iphone" in VALID_SOUND_PROFILES
+    assert "mechanical" in VALID_SOUND_PROFILES
+
+    player = SoundPlayer(enabled=True, profile="iphone", cache_dir=tmp_path)
+    for filename in (
+        "key_soft.wav",
+        "key_deep.wav",
+        "mouse_click.wav",
+        "iphone_click.wav",
+        "iphone_delete.wav",
+        "iphone_modifier.wav",
+        "iphone_tap.wav",
+    ):
+        assert (tmp_path / filename).exists()
+
+    played: list[str] = []
+    player._play_file = lambda wav_path, min_interval: played.append(Path(wav_path).name)  # type: ignore[method-assign]
+
     player.play_key("s")
+    player.play_key("backspace")
+    player.play_key("space")
+    player.play_key("enter")
     player.play_click()
+    assert played == [
+        "iphone_click.wav",
+        "iphone_delete.wav",
+        "iphone_modifier.wav",
+        "iphone_modifier.wav",
+        "iphone_tap.wav",
+    ]
+
+    played.clear()
+    player.profile = "mechanical"
+    player.play_key("s")
+    player.play_key("space")
+    player.play_click()
+    assert played == ["key_soft.wav", "key_deep.wav", "mouse_click.wav"]
+    player.close()
+
+
+def test_sound_fx_rapid_multi_key_burst_polyphony(tmp_path: Path) -> None:
+    player = SoundPlayer(enabled=True, profile="iphone", cache_dir=tmp_path)
+    # 1. Verify real waveOut / fallback engine handles a tight multi-key burst
+    burst_keys = ("a", "s", "d", "f", "space", "j", "k", "l", "enter", "backspace")
+    for key_id in burst_keys:
+        player.play_key(key_id)
+
+    # 2. Verify GlobalInputBridge -> PetState -> SoundPlayer drops zero distinct rapid keys
+    bridge = GlobalInputBridge(lambda: (0, 0, 1920, 1080))
+    state = PetState()
+    played: list[str] = []
+    player._play_file = lambda wav_path, min_interval: played.append(Path(wav_path).name)  # type: ignore[method-assign]
+
+    for k in ("q", "w", "e", "r", "space", "backspace"):
+        bridge._enqueue(("key_down", k, k.upper(), 0.3, 0.3))
+        bridge._enqueue(("key_up", k))
+    bridge.drain_into(state, on_new_key=player.play_key)
+
+    assert played == [
+        "iphone_click.wav",
+        "iphone_click.wav",
+        "iphone_click.wav",
+        "iphone_click.wav",
+        "iphone_modifier.wav",
+        "iphone_delete.wav",
+    ]
+    player.close()
 
 
 def test_resolve_vk_and_pollable_vks() -> None:

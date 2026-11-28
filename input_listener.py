@@ -150,7 +150,7 @@ class _Win32Poller:
             else:
                 hotkey_priv_armed = True
 
-            time.sleep(0.008)  # ~125 Hz lightweight poll
+            time.sleep(0.004)  # ~250 Hz lightweight poll for rapid keystrokes
 
 
 class GlobalInputBridge:
